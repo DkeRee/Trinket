@@ -127,6 +127,8 @@ impl BoardWrapper {
                 self.material_hash ^= Self::COUNT_BY_SIDE_KEYS[enemy as usize][captured_piece.unwrap() as usize][captured_piece_count - 1];
                 if captured_piece.unwrap() != Piece::Pawn {
                     self.non_pawn_hash[enemy as usize] ^= Self::BOARD_BY_PIECE_KEYS[captured_piece.unwrap() as usize][mv.to as usize];
+                } else {
+                    self.pawn_hash ^= Self::BOARD_BY_PIECE_KEYS[Piece::Pawn as usize][mv.to as usize];
                 }
             }
         }

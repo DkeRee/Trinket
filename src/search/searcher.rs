@@ -690,8 +690,12 @@ impl Searcher<'_> {
 		self.shared_info.tt.insert(best_move, eval.score, boardwrapper.board.hash(), ply, depth, tt_nodetype);
 
 		if best_move_type.is_some() {
-			if best_move_type.unwrap() == MoveType::Quiet
-			&& ( (tt_nodetype == NodeKind::UpperBound && eval.score < static_eval) || (tt_nodetype == NodeKind::LowerBound && eval.score > static_eval) ) {
+			//learn from exact scores too; skip check (static eval is meaningless there)
+			//and bounds that don't tell us which way the eval was wrong
+			if !in_check
+			&& best_move_type.unwrap() == MoveType::Quiet
+			&& !(tt_nodetype == NodeKind::UpperBound && eval.score >= static_eval)
+			&& !(tt_nodetype == NodeKind::LowerBound && eval.score <= static_eval) {
 				self.movegen.sorter.add_pawn_corrhist(boardwrapper, depth, eval.score, static_eval);
 				self.movegen.sorter.add_non_pawn_corrhist(boardwrapper, depth, eval.score, static_eval);
 				self.movegen.sorter.add_material_corrhist(boardwrapper, depth, eval.score, static_eval);

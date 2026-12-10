@@ -86,7 +86,7 @@ impl Searcher<'_> {
 			if result != None {
 				let (best_mv, eval) = result.unwrap();
 
-				if eval.score <= last_result - window || eval.score >= last_result + window {
+				if eval.score <= new_alpha || eval.score >= new_beta {
 					window *= 2;
 					continue;
 				}

@@ -24,9 +24,8 @@ impl SortedMove {
 	}
 
 	pub fn set_conthist(&mut self, move_sorter: &mut MoveSorter, ply: i32, board: &Board) {
-		if self.movetype == MoveType::Quiet {
-			move_sorter.set_conthist(self.mv, ply, board);
-		}
+		//every move (captures too) is the context for the child's continuation history
+		move_sorter.set_conthist(self.mv, ply, board);
 	}
 
 	pub fn insert_conthist(&mut self, move_sorter: &mut MoveSorter, depth: i32, ply: i32, board: &Board) {

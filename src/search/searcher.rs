@@ -481,6 +481,7 @@ impl Searcher<'_> {
 
 		let mut moves_searched = 0;
 		let mut legal_index = 0;
+		let mut quiet_failed = false; //an ordinary quiet (not killer/countermove/check/TT move) already failed low here
 		let mut tt_nodetype = NodeKind::UpperBound;
 
 		while legal_index < legal_moves.len() {
@@ -518,17 +519,17 @@ impl Searcher<'_> {
 				//Pruning
 
 				//LMP
-				//We can skip specific quiet moves that are very late in a node
+				//We can skip the remaining quiet moves in a node
 				//IF isn't PV
 				//IF low depth
 				//IF move is quiet
-				//IF alpha is NOT a losing mate
-				//IF IS late move
-				//IF is NOT a check
+				//IF best score so far is NOT a losing mate
+				//IF IS late move OR an ordinary quiet already failed low at this node
+				//IF NOT in check
 				if !is_pv && depth <= Self::LMP_DEPTH_MAX 
 				&& sm.movetype == MoveType::Quiet 
-				&& alpha > -Score::CHECKMATE_BASE 
-				&& moves_searched > ((mvlen / 6) * depth) - (!improving as i32 * 3)
+				&& eval.score > -(Score::CHECKMATE_BASE - 1000) 
+				&& (quiet_failed || moves_searched > ((mvlen / 6) * depth) - (!improving as i32 * 3))
 				&& !in_check {
 					past_positions.pop();
 					break;
@@ -632,8 +633,6 @@ impl Searcher<'_> {
 				self.root_move_nodes[((mv.from as usize) << 6) | mv.to as usize] += self.nodes - nodes_before;
 			}
 
-			let mut do_spp = false;
-
 			if value.score > eval.score {
 				eval = value;
 				best_move = Some(mv);
@@ -659,22 +658,15 @@ impl Searcher<'_> {
 				} else {
 					tt_nodetype = NodeKind::Exact;
 				}
-			} else {
-				//SPP
-				do_spp = !is_pv 
-				&& depth <= Self::SPP_DEPTH_CAP 
-				&& !move_is_check 
-				&& !sm.is_killer
-				&& !sm.is_countermove
-				&& sm.movetype == MoveType::Quiet
-				&& !staged_movegen;
+			} else if !move_is_check
+			&& !sm.is_killer
+			&& !sm.is_countermove
+			&& sm.movetype == MoveType::Quiet
+			&& !staged_movegen {
+				quiet_failed = true;
 			}
 
 			sm.decay_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
-
-			if do_spp {
-				break;
-			}
 
 			moves_searched += 1;
 			legal_index += 1;
@@ -842,6 +834,5 @@ impl Searcher<'_> {
 	const HISTORY_DEPTH_MIN: i32 = 5;
 	const IID_DEPTH_MIN: i32 = 6;
 	const LMP_DEPTH_MAX: i32 = 3;
-	const SPP_DEPTH_CAP: i32 = 3;
 	const UNDERPROMO_REDUC_DEPTH: i32 = 4;
 }

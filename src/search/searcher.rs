@@ -655,6 +655,20 @@ impl Searcher<'_> {
 						}
 					}
 
+					//history malus only on a cutoff: every move searched before the cutoff move (decay_history skips non-quiets)
+					for i in 0..legal_index {
+						legal_moves[i as usize].decay_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
+					}
+
+					//the staged TT move was searched first and failed, but is not in this regenerated move list
+					if !staged_movegen {
+						if let Some(tt_move) = tt_hit.as_ref().and_then(|tt| tt.best_move) {
+							if (tt_move.to.bitboard() & boardwrapper.board.colors(!boardwrapper.board.side_to_move())).is_empty() {
+								self.movegen.sorter.decay_history(tt_move, depth, &boardwrapper.board);
+							}
+						}
+					}
+
 					break;
 				} else {
 					tt_nodetype = NodeKind::Exact;
@@ -669,8 +683,6 @@ impl Searcher<'_> {
 				&& sm.movetype == MoveType::Quiet
 				&& !staged_movegen;
 			}
-
-			sm.decay_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
 
 			if do_spp {
 				break;

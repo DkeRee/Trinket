@@ -38,7 +38,7 @@ pub struct MoveSorter {
 	conthist: Box<Cont_Hist_Array>,
 	conthist_stack: Box<[(usize, usize); 256]>,
 	pawn_corrhist: Box<[[f32; Self::CORRHIST_SIZE]; 2]>,
-	non_pawn_corrhist: Box<[[f32; Self::CORRHIST_SIZE]; 2]>,
+	non_pawn_corrhist: Box<[[[f32; Self::CORRHIST_SIZE]; 2]; 2]>, //[side to move][piece color][hash]
 	material_corrhist: Box<[[f32; Self::CORRHIST_SIZE]; 2]>,
 	see: See
 }
@@ -52,7 +52,7 @@ impl MoveSorter {
 			conthist: Box::new(Cont_Hist_Array([0; 13 * 65 * 12 * 64])),
 			conthist_stack: Box::new([(0, 0); 256]),
 			pawn_corrhist: Box::new([[0.0; Self::CORRHIST_SIZE]; 2]),
-			non_pawn_corrhist: Box::new([[0.0; Self::CORRHIST_SIZE]; 2]),
+			non_pawn_corrhist: Box::new([[[0.0; Self::CORRHIST_SIZE]; 2]; 2]),
 			material_corrhist: Box::new([[0.0; Self::CORRHIST_SIZE]; 2]),
 			see: See::new()
 		}
@@ -241,10 +241,10 @@ impl MoveSorter {
 	
 		let weight = f32::min(depth as f32 * depth as f32 + 2.0, 62.0) / 596.0;
 
-		let entry_white = &mut self.non_pawn_corrhist[side_to_move][idx_white];
+		let entry_white = &mut self.non_pawn_corrhist[side_to_move][Color::White as usize][idx_white];
 		*entry_white = *entry_white * (1.0 - weight) + ((best_alpha - static_eval) as f32).clamp(-81.0, 81.0) * 280.0 * weight;
 
-		let entry_black = &mut self.non_pawn_corrhist[side_to_move][idx_black];	
+		let entry_black = &mut self.non_pawn_corrhist[side_to_move][Color::Black as usize][idx_black];	
 		*entry_black = *entry_black * (1.0 - weight) + ((best_alpha - static_eval) as f32).clamp(-81.0, 81.0) * 280.0 * weight;
 	}
 
@@ -262,8 +262,8 @@ impl MoveSorter {
 		let side_to_move = boardwrapper.board.side_to_move() as usize;
 		let idx_white = (boardwrapper.non_pawn_hash[Color::White as usize] % Self::CORRHIST_SIZE as u64) as usize;
 		let idx_black = (boardwrapper.non_pawn_hash[Color::Black as usize] % Self::CORRHIST_SIZE as u64) as usize;
-		let non_pawn_hist_white = self.non_pawn_corrhist[side_to_move][idx_white] / 202.0;
-		let non_pawn_hist_black = self.non_pawn_corrhist[side_to_move][idx_black] / 202.0;
+		let non_pawn_hist_white = self.non_pawn_corrhist[side_to_move][Color::White as usize][idx_white] / 202.0;
+		let non_pawn_hist_black = self.non_pawn_corrhist[side_to_move][Color::Black as usize][idx_black] / 202.0;
 
 		non_pawn_hist_white + non_pawn_hist_black
 	}

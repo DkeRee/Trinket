@@ -92,6 +92,7 @@ impl Searcher<'_> {
 				}
 
 				window = 10;
+				let prev_result = last_result; //score of the previous completed iteration
 				last_result = eval.score;
 
 				let mut best_move = self.shared_info.best_move.lock().unwrap();
@@ -168,7 +169,22 @@ impl Searcher<'_> {
 							soft_timeout /= 2;
 						}
 					}
-				
+
+					//opening: spend less, the saved time stays on the clock and gets spent on later moves
+					//move 1 -> ~0.53x, ramps up linearly, full time from move 16 on
+					let fullmove = self.boardwrapper.board.fullmove_number().min(16) as f32;
+					let opening_scale = 0.5 + 0.5 * fullmove / 16.0;
+
+					//critical position: the score dropped since the last iteration, so think longer
+					//(only once aspiration windows are in use, so the previous score is a real one)
+					let falling_scale = if depth_index >= 5 {
+						(1.0 + (prev_result - eval.score) as f32 / 200.0).clamp(0.9, 1.5)
+					} else {
+						1.0
+					};
+
+					soft_timeout = ((soft_timeout as f32) * opening_scale * falling_scale) as u64;
+
 					if elapsed as u64 > soft_timeout {
 						break;
 					}

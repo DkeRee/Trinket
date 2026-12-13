@@ -734,13 +734,16 @@ impl Searcher<'_> {
 			}
 		}
 
-		//beta cutoff
-		if stand_pat.score >= beta {
-			return Some((None, Eval::new(beta, false)));
-		}
+		//stand pat is only allowed when not in check, in check every evasion must be considered
+		if !in_check {
+			//beta cutoff
+			if stand_pat.score >= beta {
+				return Some((None, Eval::new(beta, false)));
+			}
 
-		if alpha < stand_pat.score {
-			alpha = stand_pat.score;
+			if alpha < stand_pat.score {
+				alpha = stand_pat.score;
+			}
 		}
 
 		let mut move_list: Vec<SortedMove>;
@@ -772,12 +775,20 @@ impl Searcher<'_> {
 					NodeKind::Null => {}
 				}
 
-				move_list = self.movegen.qmove_gen(&boardwrapper.board, table_find.best_move, ply);
+				move_list = if in_check {
+					self.movegen.move_gen(&boardwrapper.board, table_find.best_move, ply, false, None) //all evasions
+				} else {
+					self.movegen.qmove_gen(&boardwrapper.board, table_find.best_move, ply)
+				};
 
 				Some(table_find)
 			},
 			None => {
-				move_list = self.movegen.qmove_gen(&boardwrapper.board, None, ply);
+				move_list = if in_check {
+					self.movegen.move_gen(&boardwrapper.board, None, ply, false, None) //all evasions
+				} else {
+					self.movegen.qmove_gen(&boardwrapper.board, None, ply)
+				};
 
 				None
 			}
@@ -789,20 +800,36 @@ impl Searcher<'_> {
 		}
 
 		let mut best_move = None;
-		let mut eval = stand_pat;
+		//in check there is no stand pat, so start from being mated (a legal evasion exists, status() checked it)
+		let mut eval = if in_check {
+			Eval::new(-Score::CHECKMATE_BASE + ply, true)
+		} else {
+			stand_pat
+		};
 		let mut tt_nodetype = NodeKind::UpperBound;
+		let mut quiet_evasions = 0;
 
 		for mut sm in move_list {
+			if in_check {
+				//once we know we are not mated, only search the first two quiet evasions
+				//(TT move and captures are ordered ahead of quiets and are always searched)
+				if sm.movetype == MoveType::Quiet && Some(sm.mv) != table_find.as_ref().and_then(|tt| tt.best_move) {
+					if quiet_evasions >= 2 && eval.score > -(Score::CHECKMATE_BASE - 1000) {
+						continue;
+					}
+					quiet_evasions += 1;
+				}
+			} else {
+				//prune losing captures found through SEE swap algorithm
+				if sm.importance < 0 {
+					break;
+				}
 
-			//prune losing captures found through SEE swap algorithm
-			if sm.importance < 0 {
-				break;
-			}
-
-			//Delta Pruning
-			let captured_value = See::piece_pts(boardwrapper.board.piece_on(sm.mv.to).unwrap());
-			if !in_check && eval.score + captured_value + 200 <= alpha {
-				continue;
+				//Delta Pruning
+				let captured_value = See::piece_pts(boardwrapper.board.piece_on(sm.mv.to).unwrap());
+				if eval.score + captured_value + 200 <= alpha {
+					continue;
+				}
 			}
 
 			let mv = sm.mv;

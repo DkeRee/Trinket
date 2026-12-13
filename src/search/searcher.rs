@@ -92,6 +92,7 @@ impl Searcher<'_> {
 				}
 
 				window = 10;
+				let prev_result = last_result; //score of the previous completed iteration
 				last_result = eval.score;
 
 				let mut best_move = self.shared_info.best_move.lock().unwrap();
@@ -169,19 +170,16 @@ impl Searcher<'_> {
 						}
 					}
 
-					//complexity: how far the search score is from the root static eval (same corrected eval the search uses)
-					//quiet positions the eval already understands get less time, tactical/unclear ones get more
-					//0cp gap -> 0.7x, 60cp -> 1.0x, 120cp+ -> 1.3x (in check the static eval means nothing, so no scaling)
-					let complexity_scale = if self.boardwrapper.board.checkers().is_empty() {
-						let root_static = (evaluate(&self.boardwrapper.board) as f32
-							+ self.movegen.sorter.read_pawn_corrhist(&self.boardwrapper)
-							+ self.movegen.sorter.read_non_pawn_corrhist(&self.boardwrapper)
-							+ self.movegen.sorter.read_material_corrhist(&self.boardwrapper)) as i32;
-						let complexity = (eval.score - root_static).abs();
-
-						(0.7 + complexity as f32 / 200.0).clamp(0.7, 1.3)
+					//game phase from the eval (0 = all pieces on, 256 = no pieces, pawns don't count)
+					//all pieces on -> 0.8x, ramps to 1.3x by phase 96 (some pieces traded, middlegame),
+					//holds 1.3x until phase 160, eases back to 1.0x by phase 224 (endgame)
+					let phase = game_phase(&self.boardwrapper.board).clamp(0, 256) as f32;
+					let phase_scale = if phase <= 96.0 {
+						0.8 + 0.5 * phase / 96.0
+					} else if phase <= 160.0 {
+						1.3
 					} else {
-						1.0
+						(1.3 - 0.3 * (phase - 160.0) / 64.0).max(1.0)
 					};
 
 					//critical position: the score dropped since the last iteration, so think longer
@@ -192,7 +190,7 @@ impl Searcher<'_> {
 						1.0
 					};
 
-					soft_timeout = ((soft_timeout as f32) * complexity_scale * falling_scale) as u64;
+					soft_timeout = ((soft_timeout as f32) * phase_scale * falling_scale) as u64;
 
 					if elapsed as u64 > soft_timeout {
 						break;

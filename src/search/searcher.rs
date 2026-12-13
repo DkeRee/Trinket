@@ -86,7 +86,8 @@ impl Searcher<'_> {
 			if result != None {
 				let (best_mv, eval) = result.unwrap();
 
-				if eval.score <= last_result - window || eval.score >= last_result + window {
+				//only a real fail against the window that was actually searched (depths 1-3 use a full window and can't fail)
+				if eval.score <= new_alpha || eval.score >= new_beta {
 					window *= 2;
 					continue;
 				}

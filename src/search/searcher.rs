@@ -168,7 +168,32 @@ impl Searcher<'_> {
 							soft_timeout /= 2;
 						}
 					}
-				
+
+					//complexity: how far the search score is from the root static eval (same corrected eval the search uses)
+					//quiet positions the eval already understands get less time, tactical/unclear ones get more
+					//0cp gap -> 0.7x, 60cp -> 1.0x, 120cp+ -> 1.3x (in check the static eval means nothing, so no scaling)
+					let complexity_scale = if self.boardwrapper.board.checkers().is_empty() {
+						let root_static = (evaluate(&self.boardwrapper.board) as f32
+							+ self.movegen.sorter.read_pawn_corrhist(&self.boardwrapper)
+							+ self.movegen.sorter.read_non_pawn_corrhist(&self.boardwrapper)
+							+ self.movegen.sorter.read_material_corrhist(&self.boardwrapper)) as i32;
+						let complexity = (eval.score - root_static).abs();
+
+						(0.7 + complexity as f32 / 200.0).clamp(0.7, 1.3)
+					} else {
+						1.0
+					};
+
+					//critical position: the score dropped since the last iteration, so think longer
+					//(only once aspiration windows are in use, so the previous score is a real one)
+					let falling_scale = if depth_index >= 5 {
+						(1.0 + (prev_result - eval.score) as f32 / 200.0).clamp(0.9, 1.5)
+					} else {
+						1.0
+					};
+
+					soft_timeout = ((soft_timeout as f32) * complexity_scale * falling_scale) as u64;
+
 					if elapsed as u64 > soft_timeout {
 						break;
 					}

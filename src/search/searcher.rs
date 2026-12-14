@@ -504,7 +504,6 @@ impl Searcher<'_> {
 
 		let mut moves_searched = 0;
 		let mut legal_index = 0;
-		let mut tt_move_searched: Option<SortedMove> = None; //staged TT move, kept so it can get a conthist malus on a later cutoff
 		let mut tt_nodetype = NodeKind::UpperBound;
 
 		while legal_index < legal_moves.len() {
@@ -679,11 +678,6 @@ impl Searcher<'_> {
 						}
 					}
 
-					//the staged TT move was searched first and didn't cut, so it gets a malus now that a later move did
-					if let Some(tt_sm) = tt_move_searched.as_mut() {
-						tt_sm.decay_conthist(&mut self.movegen.sorter, depth, ply, &boardwrapper.board);
-					}
-
 					break;
 				} else {
 					tt_nodetype = NodeKind::Exact;
@@ -710,8 +704,8 @@ impl Searcher<'_> {
 
 			if staged_movegen && legal_index >= legal_moves.len() {
 				staged_movegen = false;
-				legal_index = 0;
-				tt_move_searched = Some(legal_moves[0].clone()); //only penalised if a later move cuts
+				legal_index = 0; 
+				legal_moves[0].decay_conthist(&mut self.movegen.sorter, depth, ply, &boardwrapper.board);
 				legal_moves = self.movegen.move_gen(&boardwrapper.board, Some(mv), ply, true, last_move);
 			}
 		}

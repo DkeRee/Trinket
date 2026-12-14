@@ -683,6 +683,10 @@ impl Searcher<'_> {
 					tt_nodetype = NodeKind::Exact;
 				}
 			} else {
+				//this move failed low (didn't raise alpha), so it gets a history malus
+				//a move that raised alpha is the best move so far and must not be penalised
+				sm.decay_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
+
 				//SPP
 				do_spp = !is_pv 
 				&& depth <= Self::SPP_DEPTH_CAP 
@@ -692,8 +696,6 @@ impl Searcher<'_> {
 				&& sm.movetype == MoveType::Quiet
 				&& !staged_movegen;
 			}
-
-			sm.decay_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
 
 			if do_spp {
 				break;

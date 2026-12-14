@@ -92,6 +92,7 @@ impl Searcher<'_> {
 				}
 
 				window = 10;
+				let prev_result = last_result; //score of the previous completed iteration
 				last_result = eval.score;
 
 				let mut best_move = self.shared_info.best_move.lock().unwrap();
@@ -168,7 +169,29 @@ impl Searcher<'_> {
 							soft_timeout /= 2;
 						}
 					}
-				
+
+					//game phase from the eval (0 = all pieces on, 256 = no pieces, pawns don't count)
+					//all pieces on -> 0.8x, ramps to 1.3x by phase 96 (some pieces traded, middlegame),
+					//holds 1.3x until phase 160, eases back to 1.0x by phase 224 (endgame)
+					let phase = game_phase(&self.boardwrapper.board).clamp(0, 256) as f32;
+					let phase_scale = if phase <= 96.0 {
+						0.8 + 0.5 * phase / 96.0
+					} else if phase <= 160.0 {
+						1.3
+					} else {
+						(1.3 - 0.3 * (phase - 160.0) / 64.0).max(1.0)
+					};
+
+					//critical position: the score dropped since the last iteration, so think longer
+					//(only once aspiration windows are in use, so the previous score is a real one)
+					let falling_scale = if depth_index >= 5 {
+						(1.0 + (prev_result - eval.score) as f32 / 200.0).clamp(0.9, 1.5)
+					} else {
+						1.0
+					};
+
+					soft_timeout = ((soft_timeout as f32) * phase_scale * falling_scale) as u64;
+
 					if elapsed as u64 > soft_timeout {
 						break;
 					}

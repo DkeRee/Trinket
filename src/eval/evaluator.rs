@@ -362,6 +362,11 @@ impl Evaluator<'_> {
 	const ORACLE_SCALE: i32 = 100;
 }
 
+//game phase used by the eval taper: 0 = all pieces on, 256 = no pieces left (pawns don't count)
+pub fn game_phase(board: &Board) -> i32 {
+	Evaluator::new(board, Color::White).calculate_phase()
+}
+
 pub fn evaluate(board: &Board) -> i32 {
 	let mut eval = 0;
 

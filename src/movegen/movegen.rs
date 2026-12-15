@@ -1,6 +1,22 @@
 use cozy_chess::*;
 use crate::movegen::movesorter::*;
 
+//squares where a move of this piece is a capture: enemy pieces, plus the en passant square for pawns
+fn capture_targets(board: &Board, piece: Piece, their_pieces: BitBoard) -> BitBoard {
+	match board.en_passant() {
+		Some(ep_file) if piece == Piece::Pawn => {
+			their_pieces | Square::new(ep_file, Rank::Sixth.relative_to(board.side_to_move())).bitboard()
+		},
+		_ => their_pieces
+	}
+}
+
+//true if mv (legal on board) captures something, en passant included
+pub fn is_capture(board: &Board, mv: Move) -> bool {
+	board.piece_on(mv.to).is_some_and(|_| board.color_on(mv.to) != Some(board.side_to_move()))
+		|| (board.piece_on(mv.from) == Some(Piece::Pawn) && mv.from.file() != mv.to.file())
+}
+
 #[derive(Clone, Debug)]
 pub struct SortedMove {
 	pub mv: Move,
@@ -86,7 +102,7 @@ impl MoveGen {
 		//capture move
 		board.generate_moves(|moves| {
 			let mut capture_moves = moves;
-			capture_moves.to &= their_pieces;
+			capture_moves.to &= capture_targets(board, moves.piece, their_pieces);
 			for mv in capture_moves {
 				if Some(mv) == tt_move && skip_hash {
 					continue;
@@ -99,7 +115,7 @@ impl MoveGen {
 		//quiet move
 		board.generate_moves(|moves| {
 			let mut quiet_moves = moves;
-			quiet_moves.to &= !their_pieces;
+			quiet_moves.to &= !capture_targets(board, moves.piece, their_pieces);
 			for mv in quiet_moves {
 				if Some(mv) == tt_move && skip_hash {
 					continue;
@@ -120,7 +136,7 @@ impl MoveGen {
 		let their_pieces = board.colors(!color);
 		board.generate_moves(|moves| {
 			let mut capture_moves = moves;
-			capture_moves.to &= their_pieces;
+			capture_moves.to &= capture_targets(board, moves.piece, their_pieces);
 			for mv in capture_moves {
 				move_list.push(SortedMove::new(mv, 0, MoveType::Loud));
 			}

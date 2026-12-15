@@ -24,8 +24,13 @@ impl See {
 		let mut max_depth = 0;
 		let mv_piece = board.piece_on(mv.from).unwrap();
 
+		//en passant: a pawn changing file onto an empty square, the captured pawn sits behind the target square
+		let is_en_passant = mv_piece == Piece::Pawn && mv.from.file() != mv.to.file() && board.piece_on(mv.to).is_none();
+
 		self.gains[0] = if let Some(piece) = board.piece_on(mv.to) {
 			Self::piece_pts(piece)
+		} else if is_en_passant {
+			Self::piece_pts(Piece::Pawn)
 		} else {
 			if mv_piece == Piece::King {
 				return 0;
@@ -35,6 +40,11 @@ impl See {
 
 		let mut color = !board.side_to_move();
 		let mut blockers = board.occupied() & !mv.from.bitboard();
+
+		//the en passant pawn leaves the board, which can open a file onto the target square
+		if is_en_passant {
+			blockers &= !Square::new(mv.to.file(), mv.from.rank()).bitboard();
+		}
 		let mut last_piece_pts = Self::piece_pts(mv_piece);
 	
 		'outer: for i in 1..32 {

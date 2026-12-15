@@ -487,10 +487,10 @@ impl Searcher<'_> {
 			};
 
 			if top_move.is_some() {
-				let movetype = if (top_move.unwrap().to.bitboard() & boardwrapper.board.colors(!boardwrapper.board.side_to_move())).is_empty() {
-					MoveType::Quiet
-				} else {
+				let movetype = if is_capture(&boardwrapper.board, top_move.unwrap()) {
 					MoveType::Loud
+				} else {
+					MoveType::Quiet
 				};
 				let mut sm = SortedMove::new(top_move.unwrap(), 0, movetype);
 	
@@ -824,7 +824,8 @@ impl Searcher<'_> {
 			}
 
 			//Delta Pruning
-			let captured_value = See::piece_pts(boardwrapper.board.piece_on(sm.mv.to).unwrap());
+			//en passant lands on an empty square and captures a pawn
+			let captured_value = See::piece_pts(boardwrapper.board.piece_on(sm.mv.to).unwrap_or(Piece::Pawn));
 			if !in_check && eval.score + captured_value + 200 <= alpha {
 				continue;
 			}

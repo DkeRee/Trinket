@@ -94,11 +94,15 @@ impl TTSlot {
 	}
 
 	fn load(&self, board: &Board, ply: i32) -> Option<TTEntry> {
+		self.load_hash(board.hash(), ply)
+	}
+
+	fn load_hash(&self, hash: u64, ply: i32) -> Option<TTEntry> {
 		let position_hash_data = self.position_hash.load(Ordering::Relaxed);
 		let data = self.data.load(Ordering::Relaxed);
 
 		//Invalid Probe
-		if data == 0 || position_hash_data ^ data != board.hash() {
+		if data == 0 || position_hash_data ^ data != hash {
 			return None;
 		} else {
 			let data: EncodedEntry = bytemuck::cast(data);
@@ -152,7 +156,12 @@ impl TT {
 	}
 
 	pub fn insert(&self, best_move: Option<Move>, eval: i32, position: u64, ply: i32, depth: i32, node_kind: NodeKind) {
-		self.table[(position % self.length) as usize].store(best_move, remove_mate_score(eval, ply), position, depth, node_kind);
+		let slot = &self.table[(position % self.length) as usize];
+
+		//no new best move: keep the move already stored for this same position (a different position's move is never kept)
+		let best_move = best_move.or_else(|| slot.load_hash(position, ply).and_then(|entry| entry.best_move));
+
+		slot.store(best_move, remove_mate_score(eval, ply), position, depth, node_kind);
 	}
 
 	pub fn find(&self, board: &Board, ply: i32) -> Option<TTEntry> {

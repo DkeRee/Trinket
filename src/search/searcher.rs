@@ -711,7 +711,9 @@ impl Searcher<'_> {
 			}
 		}
 
-		self.shared_info.tt.insert(best_move, eval.score, boardwrapper.board.hash(), ply, depth, tt_nodetype);
+		//a fail low has no real best move (every move was <= alpha), so store none and let the TT keep the old move
+		let tt_move = if tt_nodetype == NodeKind::UpperBound { None } else { best_move };
+		self.shared_info.tt.insert(tt_move, eval.score, boardwrapper.board.hash(), ply, depth, tt_nodetype);
 
 		if best_move_type.is_some() {
 			if best_move_type.unwrap() == MoveType::Quiet

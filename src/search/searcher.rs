@@ -674,7 +674,7 @@ impl Searcher<'_> {
 					sm.insert_countermove(&mut self.movegen.sorter, last_move);
 
 					if legal_index > 0 {
-						for i in 0..(legal_index - 1) {
+						for i in 0..legal_index {
 							legal_moves[i as usize].decay_conthist(&mut self.movegen.sorter, depth, ply, &boardwrapper.board);
 						}
 					}

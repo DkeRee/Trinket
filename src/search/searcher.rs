@@ -559,7 +559,15 @@ impl Searcher<'_> {
 				}
 
 				//History Pruning
-				if depth >= Self::HISTORY_DEPTH_MIN && sm.history < -500 * depth {
+				//Skip low-depth quiets with very bad history. Threshold must stay inside (-HISTORY_MAX, 0) to ever fire.
+				if !is_pv
+				&& !in_check
+				&& depth <= Self::HISTORY_PRUNE_DEPTH_MAX
+				&& sm.movetype == MoveType::Quiet
+				&& !sm.is_killer
+				&& !sm.is_countermove
+				&& alpha > -Score::CHECKMATE_BASE
+				&& sm.history < -Self::HISTORY_PRUNE_MARGIN * depth {
 					past_positions.pop();
 					legal_index += 1;
 					continue;
@@ -863,7 +871,8 @@ impl Searcher<'_> {
 impl Searcher<'_> {
 	const MAX_DEPTH_RFP: i32 = 6;
 	const MULTIPLIER_RFP: i32 = 80;
-	const HISTORY_DEPTH_MIN: i32 = 5;
+	const HISTORY_PRUNE_DEPTH_MAX: i32 = 4;
+	const HISTORY_PRUNE_MARGIN: i32 = 400;
 	const IID_DEPTH_MIN: i32 = 6;
 	const LMP_DEPTH_MAX: i32 = 3;
 	const SPP_DEPTH_CAP: i32 = 3;

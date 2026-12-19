@@ -34,6 +34,7 @@ pub enum MoveType {
 pub struct MoveSorter {
 	killer_table: Box<[[[Option<Move>; 1]; 100]; 2]>,
 	history_table: Box<[[[i32; 64]; 64]; 2]>,
+	capture_history: Box<[[[i32; 6]; 64]; 12]>,
 	countermove_table: Box<[[Option<Move>; 64]; 64]>,
 	conthist: Box<Cont_Hist_Array>,
 	conthist_stack: Box<[(usize, usize); 256]>,
@@ -48,6 +49,7 @@ impl MoveSorter {
 		MoveSorter {
 			killer_table: Box::new([[[None; 1]; 100]; 2]),
 			history_table: Box::new([[[0; 64]; 64]; 2]),
+			capture_history: Box::new([[[0; 6]; 64]; 12]),
 			countermove_table: Box::new([[None; 64]; 64]),
 			conthist: Box::new(Cont_Hist_Array([0; 13 * 65 * 12 * 64])),
 			conthist_stack: Box::new([(0, 0); 256]),
@@ -86,7 +88,9 @@ impl MoveSorter {
 						Self::LOSING_CAPTURE
 					};
 
-					increment = capture_score;
+					//SEE only picks the bucket; within it, order by victim value (MVV) + capture history
+					let victim = board.piece_on(mv_info.mv.to).map_or(0, See::piece_pts);
+					increment = victim * Self::CAPTURE_MVV_MULT + self.get_capture_history(mv_info.mv, board);
 				}
 	
 				if mv_info.movetype == MoveType::Quiet {
@@ -149,6 +153,39 @@ impl MoveSorter {
 
 		if !change.checked_mul(history).is_none() {
 			self.history_table[board.side_to_move() as usize][mv.from as usize][mv.to as usize] += change - change * history / Self::HISTORY_MAX; //add quiet score into history table based on from and to squares
+		}
+	}
+
+	pub fn add_capture_history(&mut self, mv: Move, depth: i32, board: &Board) {
+		if let Some(entry) = self.capture_history_entry(mv, board) {
+			let bonus = depth * depth + 50;
+
+			if !bonus.checked_mul(*entry).is_none() {
+				*entry += bonus - bonus * (*entry) / Self::HISTORY_MAX;
+			}
+		}
+	}
+
+	pub fn decay_capture_history(&mut self, mv: Move, depth: i32, board: &Board) {
+		if let Some(entry) = self.capture_history_entry(mv, board) {
+			let penalty = depth * depth + 50;
+
+			if !penalty.checked_mul(*entry).is_none() {
+				*entry -= penalty + penalty * (*entry) / Self::HISTORY_MAX;
+			}
+		}
+	}
+
+	//indexed by [moving piece (with color)][to square][captured piece]
+	fn capture_history_entry(&mut self, mv: Move, board: &Board) -> Option<&mut i32> {
+		let captured = board.piece_on(mv.to)?;
+		Some(&mut self.capture_history[get_piece_index(board, mv)][mv.to as usize][captured as usize])
+	}
+
+	fn get_capture_history(&self, mv: Move, board: &Board) -> i32 {
+		match board.piece_on(mv.to) {
+			Some(captured) => self.capture_history[get_piece_index(board, mv)][mv.to as usize][captured as usize],
+			None => 0
 		}
 	}
 
@@ -303,6 +340,7 @@ impl MoveSorter {
 	const UNDER_PROMO: i32 = -50000;
 
 	const HISTORY_MAX: i32 = 2000;
+	const CAPTURE_MVV_MULT: i32 = 4;
 	const CORRHIST_SIZE: usize = 16384;
 	const NULL_MOVE: (usize, usize) = (12, 64);
 }

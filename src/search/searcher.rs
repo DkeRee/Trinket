@@ -672,6 +672,12 @@ impl Searcher<'_> {
 					sm.insert_conthist(&mut self.movegen.sorter, depth, ply, &boardwrapper.board);
 					sm.insert_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
 					sm.insert_countermove(&mut self.movegen.sorter, last_move);
+					sm.insert_capture_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
+
+					//penalize every capture tried before the cutoff move
+					for i in 0..legal_index {
+						legal_moves[i as usize].decay_capture_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
+					}
 
 					if legal_index > 0 {
 						for i in 0..(legal_index - 1) {
@@ -707,6 +713,7 @@ impl Searcher<'_> {
 				staged_movegen = false;
 				legal_index = 0; 
 				legal_moves[0].decay_conthist(&mut self.movegen.sorter, depth, ply, &boardwrapper.board);
+				legal_moves[0].decay_capture_history(&mut self.movegen.sorter, depth, &boardwrapper.board);
 				legal_moves = self.movegen.move_gen(&boardwrapper.board, Some(mv), ply, true, last_move);
 			}
 		}

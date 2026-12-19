@@ -487,11 +487,7 @@ impl Searcher<'_> {
 			};
 
 			if top_move.is_some() {
-				let movetype = if (top_move.unwrap().to.bitboard() & boardwrapper.board.colors(!boardwrapper.board.side_to_move())).is_empty() {
-					MoveType::Quiet
-				} else {
-					MoveType::Loud
-				};
+				let movetype = classify_move(&boardwrapper.board, top_move.unwrap());
 				let mut sm = SortedMove::new(top_move.unwrap(), 0, movetype);
 	
 				legal_moves.push(sm);

@@ -1,6 +1,15 @@
 use cozy_chess::*;
 use crate::movegen::movesorter::*;
 
+//captures and promotions are loud; everything else is quiet
+pub fn classify_move(board: &Board, mv: Move) -> MoveType {
+	if mv.promotion.is_some() || board.colors(!board.side_to_move()).has(mv.to) {
+		MoveType::Loud
+	} else {
+		MoveType::Quiet
+	}
+}
+
 #[derive(Clone, Debug)]
 pub struct SortedMove {
 	pub mv: Move,
@@ -104,7 +113,7 @@ impl MoveGen {
 				if Some(mv) == tt_move && skip_hash {
 					continue;
 				}
-				move_list.push(SortedMove::new(mv, 0, MoveType::Quiet));
+				move_list.push(SortedMove::new(mv, 0, classify_move(board, mv)));
 			}
 			false
 		});

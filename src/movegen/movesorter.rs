@@ -111,7 +111,7 @@ impl MoveSorter {
 						};
 					} else {
 						let history = self.get_history(mv_info.mv, board);
-						let conthist = 2 * self.get_conthist(mv_info.mv, ply, board);
+						let conthist = self.get_conthist(mv_info.mv, ply, board);
 
 						increment = history + conthist;
 						mv_info.history = history;
@@ -173,8 +173,9 @@ impl MoveSorter {
 		self.conthist_stack[(ply + 1) as usize] = Self::NULL_MOVE;
 	}
 
-	pub fn insert_conthist(&mut self, mv: Move, depth: i32, ply: i32, board: &Board) {
-		let (prev_piece, prev_to) = self.conthist_stack[ply as usize];
+	//update the conthist entry keyed on the move stored at conthist_stack[ctx]
+	fn insert_conthist_ply(&mut self, mv: Move, depth: i32, ctx: i32, board: &Board) {
+		let (prev_piece, prev_to) = self.conthist_stack[ctx as usize];
 		let idx = Cont_Hist_Array::index(prev_piece, prev_to, get_piece_index(board, mv), mv.to as usize);
 		let conthist = &mut self.conthist.0[idx];
 
@@ -185,8 +186,8 @@ impl MoveSorter {
 		}
 	}
 
-	pub fn decay_conthist(&mut self, mv: Move, depth: i32, ply: i32, board: &Board) {
-		let (prev_piece, prev_to) = self.conthist_stack[ply as usize];
+	fn decay_conthist_ply(&mut self, mv: Move, depth: i32, ctx: i32, board: &Board) {
+		let (prev_piece, prev_to) = self.conthist_stack[ctx as usize];
 		let idx = Cont_Hist_Array::index(prev_piece, prev_to, get_piece_index(board, mv), mv.to as usize);
 		let conthist = &mut self.conthist.0[idx];
 
@@ -194,6 +195,28 @@ impl MoveSorter {
 
 		if !penalty.checked_mul(*conthist).is_none() {
 			*conthist -= penalty + penalty * (*conthist) / 2000;
+		}
+	}
+
+	//conthist_stack[ply] = opponent's last move (1 ply), conthist_stack[ply - 1] = our own previous move (2 ply)
+	//nothing at this node or below writes these two slots, so sort and update always see the same contexts
+	pub fn insert_conthist(&mut self, mv: Move, depth: i32, ply: i32, board: &Board) {
+		//1 ply
+		self.insert_conthist_ply(mv, depth, ply, board);
+
+		//2 ply (below ply 2 there is no real move two plies back)
+		if ply >= 2 {
+			self.insert_conthist_ply(mv, depth, ply - 1, board);
+		}
+	}
+
+	pub fn decay_conthist(&mut self, mv: Move, depth: i32, ply: i32, board: &Board) {
+		//1 ply
+		self.decay_conthist_ply(mv, depth, ply, board);
+
+		//2 ply (below ply 2 there is no real move two plies back)
+		if ply >= 2 {
+			self.decay_conthist_ply(mv, depth, ply - 1, board);
 		}
 	}
 
@@ -268,10 +291,22 @@ impl MoveSorter {
 		non_pawn_hist_white + non_pawn_hist_black
 	}
 
-	pub fn get_conthist(&self, mv: Move, ply: i32, board: &Board) -> i32 {
-		let (counter_piece, counter_to) = self.conthist_stack[ply as usize];
-		let idx = Cont_Hist_Array::index(counter_piece, counter_to, get_piece_index(board, mv), mv.to as usize);
+	fn get_conthist_ply(&self, mv: Move, ctx: i32, board: &Board) -> i32 {
+		let (prev_piece, prev_to) = self.conthist_stack[ctx as usize];
+		let idx = Cont_Hist_Array::index(prev_piece, prev_to, get_piece_index(board, mv), mv.to as usize);
 		self.conthist.0[idx]
+	}
+
+	//ordering score: 1 ply weighted 2x, 2 ply follow up 1x
+	pub fn get_conthist(&self, mv: Move, ply: i32, board: &Board) -> i32 {
+		let one_ply = self.get_conthist_ply(mv, ply, board);
+		let two_ply = if ply >= 2 {
+			self.get_conthist_ply(mv, ply - 1, board)
+		} else {
+			0
+		};
+
+		2 * one_ply + two_ply
 	}
 
 	fn is_countermove(&self, mv: Move, last_move: Option<Move>) -> bool {

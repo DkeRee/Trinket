@@ -44,6 +44,8 @@ impl Score {
 
 	//NUMBER TO BASE CHECKMATES OFF FROM
 	pub const CHECKMATE_BASE: i32 = 29500;
+	//mate scores are CHECKMATE_BASE - ply, so anything past this bound is a mate score
+	pub const MATE_BOUND: i32 = Self::CHECKMATE_BASE - 1000;
 
 	//THE TOTAL PHASE FOR OUR TAPERED EVAL
 	const TOTAL_PHASE: i32 = 256;

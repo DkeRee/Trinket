@@ -324,7 +324,7 @@ impl Searcher<'_> {
 				//if sufficient depth
 				if table_find.depth >= depth {
 					//check if position from TT is a mate
-					let mut is_checkmate = if table_find.eval < -Score::CHECKMATE_BASE || table_find.eval > Score::CHECKMATE_BASE {
+					let mut is_checkmate = if table_find.eval < -Score::MATE_BOUND || table_find.eval > Score::MATE_BOUND {
 						true
 					} else {
 						false
@@ -390,7 +390,7 @@ impl Searcher<'_> {
 		//a TT score may only replace the eval in the direction its bound proves:
 		//a lower bound can raise it, an upper bound can lower it (mate scores are never used)
 		let static_eval = match tt_hit.as_ref() {
-			Some(tt) if tt.depth >= depth && tt.eval.abs() < Score::CHECKMATE_BASE - 1000 && match tt.node_kind {
+			Some(tt) if tt.depth >= depth && tt.eval.abs() < Score::MATE_BOUND && match tt.node_kind {
 				NodeKind::Exact => true,
 				NodeKind::LowerBound => tt.eval > raw_eval,
 				NodeKind::UpperBound => tt.eval < raw_eval,
@@ -551,7 +551,7 @@ impl Searcher<'_> {
 				//IF is NOT a check
 				if !is_pv && depth <= Self::LMP_DEPTH_MAX 
 				&& sm.movetype == MoveType::Quiet 
-				&& alpha > -Score::CHECKMATE_BASE 
+				&& alpha > -Score::MATE_BOUND 
 				&& moves_searched > ((mvlen / 6) * depth) - (!improving as i32 * 3)
 				&& !in_check {
 					past_positions.pop();
@@ -773,7 +773,7 @@ impl Searcher<'_> {
 		let table_find = match self.shared_info.tt.find(&boardwrapper.board, ply) {
 			Some(table_find) => {
 				//check if position from TT is a mate
-				let mut is_checkmate = if table_find.eval < -Score::CHECKMATE_BASE || table_find.eval > Score::CHECKMATE_BASE {
+				let mut is_checkmate = if table_find.eval < -Score::MATE_BOUND || table_find.eval > Score::MATE_BOUND {
 					true
 				} else {
 					false

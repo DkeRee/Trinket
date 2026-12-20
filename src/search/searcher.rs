@@ -725,6 +725,15 @@ impl Searcher<'_> {
 		return Some((best_move, eval));
 	}
 
+	//in check every legal evasion is needed (quiet ones too); otherwise only captures
+	fn qsearch_moves(&mut self, board: &Board, tt_move: Option<Move>, ply: i32, in_check: bool) -> Vec<SortedMove> {
+		if in_check {
+			self.movegen.move_gen(board, tt_move, ply, false, None)
+		} else {
+			self.movegen.qmove_gen(board, tt_move, ply)
+		}
+	}
+
 	fn qsearch(&mut self, abort: &AtomicBool, boardwrapper: &BoardWrapper, mut alpha: i32, beta: i32, mut ply: i32) -> Option<(Option<Move>, Eval)> {
 		//abort?
 		if self.time_control.depth > 1 && abort.load(Ordering::Relaxed) {
@@ -745,26 +754,33 @@ impl Searcher<'_> {
 		let pawn_corrhist = self.movegen.sorter.read_pawn_corrhist(boardwrapper);
 		let non_pawn_corrhist = self.movegen.sorter.read_non_pawn_corrhist(boardwrapper);
 		let material_corrhist = self.movegen.sorter.read_material_corrhist(boardwrapper);
-		let stand_pat = Eval::new((
-			base_eval + pawn_corrhist + non_pawn_corrhist + material_corrhist
-		) as i32, false);
+		let static_eval = (base_eval + pawn_corrhist + non_pawn_corrhist + material_corrhist) as i32;
+
+		//in check we can't stand pat: the side to move must escape, so start from being mated
+		let stand_pat = if in_check {
+			Eval::new(-Score::CHECKMATE_BASE + ply, true)
+		} else {
+			Eval::new(static_eval, false)
+		};
 
 		//Max Ply Cutoff
 		if ply >= 254 {
 			if in_check {
 				return Some((None, Eval::new(0, false)));
 			} else {
-				return Some((None, Eval::new(stand_pat.score, false)));
+				return Some((None, Eval::new(static_eval, false)));
 			}
 		}
 
-		//beta cutoff
-		if stand_pat.score >= beta {
-			return Some((None, Eval::new(beta, false)));
-		}
+		if !in_check {
+			//beta cutoff
+			if stand_pat.score >= beta {
+				return Some((None, Eval::new(beta, false)));
+			}
 
-		if alpha < stand_pat.score {
-			alpha = stand_pat.score;
+			if alpha < stand_pat.score {
+				alpha = stand_pat.score;
+			}
 		}
 
 		let mut move_list: Vec<SortedMove>;
@@ -796,12 +812,12 @@ impl Searcher<'_> {
 					NodeKind::Null => {}
 				}
 
-				move_list = self.movegen.qmove_gen(&boardwrapper.board, table_find.best_move, ply);
+				move_list = self.qsearch_moves(&boardwrapper.board, table_find.best_move, ply, in_check);
 
 				Some(table_find)
 			},
 			None => {
-				move_list = self.movegen.qmove_gen(&boardwrapper.board, None, ply);
+				move_list = self.qsearch_moves(&boardwrapper.board, None, ply, in_check);
 
 				None
 			}
@@ -818,15 +834,18 @@ impl Searcher<'_> {
 
 		for mut sm in move_list {
 
-			//prune losing captures found through SEE swap algorithm
-			if sm.importance < 0 {
-				break;
-			}
+			//evasions are searched in full: no capture-based pruning while in check
+			if !in_check {
+				//prune losing captures found through SEE swap algorithm
+				if sm.importance < 0 {
+					break;
+				}
 
-			//Delta Pruning
-			let captured_value = See::piece_pts(boardwrapper.board.piece_on(sm.mv.to).unwrap());
-			if !in_check && eval.score + captured_value + 200 <= alpha {
-				continue;
+				//Delta Pruning
+				let captured_value = See::piece_pts(boardwrapper.board.piece_on(sm.mv.to).unwrap());
+				if eval.score + captured_value + 200 <= alpha {
+					continue;
+				}
 			}
 
 			let mv = sm.mv;

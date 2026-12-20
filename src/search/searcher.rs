@@ -321,8 +321,9 @@ impl Searcher<'_> {
 		//probe tt
 		let (tt_hit, iid) = match self.shared_info.tt.find(&boardwrapper.board, ply) {
 			Some(table_find) => {
+				//if NOT a PV node (PV nodes always search, so the PV and root move stay accurate)
 				//if sufficient depth
-				if table_find.depth >= depth {
+				if !is_pv && table_find.depth >= depth {
 					//check if position from TT is a mate
 					let mut is_checkmate = if table_find.eval < -Score::CHECKMATE_BASE || table_find.eval > Score::CHECKMATE_BASE {
 						true

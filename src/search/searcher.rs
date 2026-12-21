@@ -767,8 +767,6 @@ impl Searcher<'_> {
 			alpha = stand_pat.score;
 		}
 
-		let mut move_list: Vec<SortedMove>;
-
 		//probe TT
 		let table_find = match self.shared_info.tt.find(&boardwrapper.board, ply) {
 			Some(table_find) => {
@@ -796,15 +794,22 @@ impl Searcher<'_> {
 					NodeKind::Null => {}
 				}
 
-				move_list = self.movegen.qmove_gen(&boardwrapper.board, table_find.best_move, ply);
-
 				Some(table_find)
 			},
-			None => {
-				move_list = self.movegen.qmove_gen(&boardwrapper.board, None, ply);
+			None => None
+		};
 
-				None
-			}
+		//Staged Movegen
+		//search a legal TT capture first, only generate and SEE sort the rest if it doesn't cut off
+		let their_pieces = boardwrapper.board.colors(!boardwrapper.board.side_to_move());
+		let tt_capture = table_find.as_ref().and_then(|entry| entry.best_move).filter(|&mv| {
+			their_pieces.has(mv.to) && boardwrapper.board.is_legal(mv)
+		});
+		let mut staged_movegen = tt_capture.is_some();
+		let mut move_list: Vec<SortedMove> = if staged_movegen {
+			vec![SortedMove::new(tt_capture.unwrap(), 0, MoveType::Loud)]
+		} else {
+			self.movegen.qmove_gen(&boardwrapper.board, None, ply, false)
 		};
 
 		//no more loud moves to be checked anymore, it can be returned safely
@@ -816,7 +821,23 @@ impl Searcher<'_> {
 		let mut eval = stand_pat;
 		let mut tt_nodetype = NodeKind::UpperBound;
 
-		for mut sm in move_list {
+		let mut move_index = 0;
+
+		loop {
+			//TT capture stage is done, generate the remaining captures without it
+			if move_index >= move_list.len() {
+				if !staged_movegen {
+					break;
+				}
+
+				staged_movegen = false;
+				move_index = 0;
+				move_list = self.movegen.qmove_gen(&boardwrapper.board, tt_capture, ply, true);
+				continue;
+			}
+
+			let mut sm = move_list[move_index].clone();
+			move_index += 1;
 
 			//prune losing captures found through SEE swap algorithm
 			if sm.importance < 0 {
